@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/keynest/backend/internal/httpx"
+	"github.com/keynest/backend/internal/stock"
 	"github.com/lib/pq"
 )
 
@@ -25,10 +26,10 @@ func New(db *sql.DB) *Handler { return &Handler{db: db} }
 // pick keys, so the store never shows a price nobody can buy.
 const stockCTEs = `
 WITH free_keys AS (
-    SELECT offer_id, count(*) AS n
-    FROM keys
-    WHERE status = 'available' OR (status = 'reserved' AND reserved_until < now())
-    GROUP BY offer_id
+    SELECT k.offer_id, count(*) AS n
+    FROM keys k
+    WHERE ` + stock.FreeKey + `
+    GROUP BY k.offer_id
 ),
 best AS (
     -- DISTINCT ON keeps the first row per product: the cheapest in-stock offer.
@@ -269,12 +270,12 @@ func (h *Handler) Detail(w http.ResponseWriter, r *http.Request) {
 		SELECT o.id, s.name, s.rating, o.price_cents, o.original_price_cents,
 		       (SELECT count(*) FROM keys k
 		         WHERE k.offer_id = o.id
-		           AND (k.status = 'available' OR (k.status = 'reserved' AND k.reserved_until < now()))) AS stock
+		           AND `+stock.FreeKey+`) AS stock
 		FROM offers o JOIN sellers s ON s.id = o.seller_id
 		WHERE o.product_id = $1
 		ORDER BY (SELECT count(*) = 0 FROM keys k
 		           WHERE k.offer_id = o.id
-		             AND (k.status = 'available' OR (k.status = 'reserved' AND k.reserved_until < now()))),
+		             AND `+stock.FreeKey+`),
 		         o.price_cents, o.id`, productID)
 	if err != nil {
 		httpx.Internal(w, r, err)

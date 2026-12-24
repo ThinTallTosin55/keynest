@@ -13,6 +13,7 @@ import (
 	"github.com/keynest/backend/internal/auth"
 	"github.com/keynest/backend/internal/catalog"
 	"github.com/keynest/backend/internal/httpx"
+	"github.com/keynest/backend/internal/stock"
 	"github.com/lib/pq"
 )
 
@@ -169,10 +170,10 @@ func (h *Handler) reserve(ctx context.Context, userID int64, idem string, items 
 		rows, err := tx.QueryContext(ctx, `
 			UPDATE keys SET status = 'reserved', reserved_until = $1, order_item_id = $2
 			WHERE id IN (
-				SELECT id FROM keys
-				WHERE offer_id = $3
-				  AND (status = 'available' OR (status = 'reserved' AND reserved_until < now()))
-				ORDER BY id
+				SELECT k.id FROM keys k
+				WHERE k.offer_id = $3
+				  AND `+stock.FreeKey+`
+				ORDER BY k.id
 				LIMIT $4
 				FOR UPDATE SKIP LOCKED
 			)

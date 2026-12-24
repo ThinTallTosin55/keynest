@@ -10,6 +10,7 @@ import (
 
 	"github.com/keynest/backend/internal/catalog"
 	"github.com/keynest/backend/internal/httpx"
+	"github.com/keynest/backend/internal/stock"
 	"github.com/lib/pq"
 )
 
@@ -62,7 +63,7 @@ func loadOffers(ctx context.Context, q queryer, ids []int64) (map[int64]offerInf
 		       s.name, o.price_cents, o.original_price_cents,
 		       (SELECT count(*) FROM keys k
 		         WHERE k.offer_id = o.id
-		           AND (k.status = 'available' OR (k.status = 'reserved' AND k.reserved_until < now())))
+		           AND `+stock.FreeKey+`)
 		FROM offers o
 		JOIN products p ON p.id = o.product_id
 		JOIN games g ON g.id = p.game_id
