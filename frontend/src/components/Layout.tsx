@@ -30,20 +30,24 @@ export default function Layout() {
                 <circle cx="10" cy="20.5" r="1.3" fill="currentColor" />
                 <circle cx="17" cy="20.5" r="1.3" fill="currentColor" />
               </svg>
-              Cart
+              <span className="cart-label">Cart</span>
               {cartCount > 0 && <span className="cart-count">{cartCount}</span>}
             </NavLink>
             {!isLoading &&
               (user ? (
                 <button
                   className="nav-button"
-                  title={`Signed in as ${user.email}`}
+                  title={`Signed in as ${user.email}. Sign out`}
+                  aria-label="Sign out"
                   onClick={async () => {
                     await signOut()
                     navigate('/')
                   }}
                 >
-                  Sign out
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" className="nav-icon">
+                    <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span className="nav-label">Sign out</span>
                 </button>
               ) : (
                 <NavLink to="/signin">Sign in</NavLink>

@@ -1082,6 +1082,16 @@ a.card:hover {
   cursor: pointer;
 }
 
+.nav-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nav-icon {
+  display: none; /* desktop shows the words; phones show the icon */
+}
+
 .nav-button:hover {
   color: var(--text);
   background: var(--surface-2);
@@ -1484,6 +1494,131 @@ a.card:hover {
   user-select: all;
 }
 
+/* ---- Homepage --------------------------------------------------------- */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+}
+
+.hero {
+  position: relative;
+  min-height: 300px;
+  display: flex;
+  align-items: center;
+  padding: 44px 48px;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, rgb(255 255 255 / 0.035) 0 2px, transparent 2px 16px);
+  pointer-events: none;
+}
+
+.hero-skeleton {
+  height: 300px;
+  border-radius: 18px;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: 560px;
+}
+
+.hero-content h1 {
+  font-size: 44px;
+  letter-spacing: -0.03em;
+}
+
+.hero-content p {
+  margin: 0;
+  font-size: 17px;
+  color: #dfe4ee;
+}
+
+.hero-dots {
+  position: absolute;
+  z-index: 1;
+  right: 24px;
+  bottom: 20px;
+  display: flex;
+  gap: 8px;
+}
+
+.hero-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 999px;
+  border: 0;
+  background: rgb(255 255 255 / 0.35);
+  cursor: pointer;
+  transition:
+    width 0.2s,
+    background 0.2s;
+}
+
+.hero-dot.active {
+  width: 28px;
+  background: #fff;
+}
+
+.block-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.block-head h2 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.block-head p {
+  margin: 4px 0 0;
+}
+
+/* Homepage rows scroll sideways (one row, like Eneba's sliders) instead of
+   wrapping, so 8 cards never leave a ragged second row. */
+.grid.row {
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-auto-columns: calc((100% - 4 * 18px) / 5); /* 5 visible on desktop */
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 8px;
+  scrollbar-color: var(--surface-3) transparent;
+}
+
+.grid.row > * {
+  scroll-snap-align: start;
+}
+
+@media (max-width: 1100px) {
+  .grid.row {
+    grid-auto-columns: calc((100% - 2 * 18px) / 3.3);
+  }
+}
+
+.see-all {
+  color: var(--primary);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 /* ---- Small screens ------------------------------------------------------ */
 
 @media (max-width: 860px) {
@@ -1499,6 +1634,14 @@ a.card:hover {
     order: 3;
     flex-basis: 100%;
     max-width: none;
+  }
+
+  .header-logo {
+    flex: none;
+  }
+
+  .header-nav {
+    flex-wrap: nowrap;
   }
 
   .store-body {
@@ -1598,9 +1741,50 @@ a.card:hover {
     align-items: flex-start;
   }
 
+  /* Header: logo and nav on one row, search full width below. */
+  .header-nav {
+    gap: 0;
+  }
+
   .header-nav a,
   .nav-button {
-    padding: 8px 10px;
+    padding: 8px;
+    font-size: 14px;
+  }
+
+  .cart-label,
+  .nav-label {
+    display: none; /* icons are enough on phones; aria-labels keep the words for screen readers */
+  }
+
+  .nav-icon {
+    display: block;
+  }
+
+  .logo svg {
+    width: 26px;
+    height: 26px;
+  }
+
+  .logo-text {
+    font-size: 18px;
+  }
+
+  .hero {
+    min-height: 240px;
+    padding: 28px 22px 48px;
+  }
+
+  .hero-content h1 {
+    font-size: 30px;
+  }
+
+  .hero-content p {
+    font-size: 15px;
+  }
+
+  .grid.row {
+    grid-auto-columns: 46%; /* two cards and a peek of the third */
   }
 
   .offer-stock {
