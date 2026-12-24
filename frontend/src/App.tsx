@@ -1,24 +1,37 @@
-import { useEffect, useState } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { ApiError } from './api/client'
+import Layout from './components/Layout'
+import HomePage from './pages/HomePage'
+import NotFoundPage from './pages/NotFoundPage'
+import ProductPage from './pages/ProductPage'
+import StorePage from './pages/StorePage'
 
-// Temporary hello-world page: proves Vercel -> Render -> Neon works end to end.
-// Replaced by the real app shell tomorrow.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      // Retry network errors and 5xx (e.g. a cold start), never 4xx: a 400 or
+      // 404 will not fix itself.
+      retry: (count, err) => count < 2 && !(err instanceof ApiError && err.status >= 400 && err.status < 500),
+      refetchOnWindowFocus: false,
+    },
+  },
+})
+
 export default function App() {
-  const [status, setStatus] = useState('checking...')
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((d: { status?: string }) => setStatus(d.status ?? 'unexpected response'))
-      .catch(() => setStatus('API unreachable (Render may be waking up, try again in a minute)'))
-  }, [])
-
   return (
-    <>
-      <div className="demo-banner">Demo project for the Eneba internship. Not affiliated with Eneba.</div>
-      <main className="hello">
-        <h1>KeyNest</h1>
-        <p>API status: {status}</p>
-      </main>
-    </>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<HomePage />} />
+            <Route path="store" element={<StorePage />} />
+            <Route path="product/:slug" element={<ProductPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </QueryClientProvider>
   )
 }
