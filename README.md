@@ -81,7 +81,7 @@ Each test creates its own throwaway database, so tests never touch your data.
 | GET | `/api/products` | `q, platform, region, min_price, max_price, sort, page, page_size` |
 | GET | `/api/products/{slug}` | details, offers (cheapest first), other editions |
 | GET | `/api/filters` | platforms, regions, price range, sort options |
-| GET | `/api/search/suggest?q=` | up to 6 matches for the header search |
+| GET | `/api/search/suggest?q=` | up to 6 matching games for the header search, one row per game |
 
 _More endpoints are added as features land._
 

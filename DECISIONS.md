@@ -84,7 +84,10 @@ because the window version returns no total when the page is past the end.
 Trade-off: keyset paging would scale better.
 
 **10. Real game titles, generated cover art.** Avoids copyrighted images and
-hotlinking. Each game has a `cover_hue`; the frontend draws a gradient cover.
+hotlinking. Each game has a `cover_hue`; the frontend draws a gradient cover
+with a large monogram (SF6, RDR2). An earlier version printed the full title
+on the cover, but the card already shows the title right below it, so the
+duplicate looked machine-made.
 
 **11. Keys stored as plain text.** Demo shortcut. Production would encrypt
 them at rest.
@@ -151,3 +154,23 @@ functions. It also adds caveats: no session-level `SET`, no session advisory
 locks, no `LISTEN`. Our code avoids all of those (search uses `SET LOCAL`,
 migrations and seeding use transaction-level advisory locks), so the pooled
 string also works, but direct has the fewest moving parts.
+
+**22. Search suggestions: one row per game.** Per-product suggestions let a
+game with 7 editions fill all 6 slots ("witchr" showed only Witcher editions).
+Each row is now a game, showing its edition count and its cheapest in-stock
+price. It links to that cheapest edition, and the product page lets you switch
+editions. Trade-off: one click more to reach a specific platform from the
+dropdown; the full store results still list every edition.
+
+**23. The store's state lives in the URL.** Filters, sort, search and page are
+query parameters (`/store?platform=pc&sort=price_asc&page=2`). Links are
+shareable, back/forward work and homepage banners can link to a filtered
+store. Each change is built from `window.location.search`, not the params of
+the current render: React Router updates the address bar at once but
+re-renders a moment later, and our browser test caught a quick second change
+dropping the first one.
+
+**24. Frontend fetching with TanStack Query.** Caching, request cancelling
+(an outdated suggestion request is aborted when the text changes), and
+retries only for network errors and 5xx, never for 4xx, which will not fix
+themselves. Suggestions wait 200 ms after the last keystroke.
