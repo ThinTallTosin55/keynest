@@ -1,0 +1,20 @@
+body {
+  margin: 0;
+  background: #121019;
+  color: #f2f0f7;
+  font-family: system-ui, sans-serif;
+}
+
+.demo-banner {
+  background: #2a2438;
+  color: #c9c3d6;
+  font-size: 13px;
+  text-align: center;
+  padding: 6px 12px;
+}
+
+.hello {
+  max-width: 640px;
+  margin: 80px auto;
+  padding: 0 16px;
+}
