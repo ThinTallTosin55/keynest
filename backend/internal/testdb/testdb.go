@@ -52,24 +52,16 @@ func New(t *testing.T) *sql.DB {
 	u.Path = "/" + name
 	testURL := u.String()
 
-	// Same order as the server: migrate, then reconnect so database-level
-	// settings (the search threshold) apply, then seed.
-	mig, err := db.Open(ctx, testURL)
+	conn, err := db.Open(ctx, testURL)
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
-	if err := db.Migrate(ctx, mig); err != nil {
+	t.Cleanup(func() { conn.Close() })
+	if err := db.Migrate(ctx, conn); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	mig.Close()
-
-	conn, err := db.Open(ctx, testURL)
-	if err != nil {
-		t.Fatalf("reopen test db: %v", err)
-	}
-	t.Cleanup(func() { conn.Close() })
-	if err := seed.Run(ctx, conn); err != nil {
-		t.Fatalf("seed: %v", err)
+	if seeded, err := seed.IfEmpty(ctx, conn); err != nil || !seeded {
+		t.Fatalf("seed: seeded=%v err=%v", seeded, err)
 	}
 	return conn
 }

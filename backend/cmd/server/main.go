@@ -32,23 +32,15 @@ func main() {
 		port = "8080"
 	}
 
-	// Migrate on a short-lived pool, then open a fresh one for serving.
-	// Database-level settings from migrations (like the search threshold in
-	// 002) only apply to connections opened after they run.
-	migConn, err := db.Open(ctx, databaseURL)
-	if err != nil {
-		log.Fatalf("database: %v", err)
-	}
-	if err := db.Migrate(ctx, migConn); err != nil {
-		log.Fatalf("migrate: %v", err)
-	}
-	migConn.Close()
-
 	conn, err := db.Open(ctx, databaseURL)
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
 	defer conn.Close()
+
+	if err := db.Migrate(ctx, conn); err != nil {
+		log.Fatalf("migrate: %v", err)
+	}
 	// Render's free tier has no shell, so we seed automatically when the
 	// catalog is empty instead of asking someone to run a command.
 	if seeded, err := seed.IfEmpty(ctx, conn); err != nil {

@@ -152,48 +152,52 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	where := b.whereSQL()
-
-	// Query 1: how many products match (for the pager).
-	var total int
-	if err := h.db.QueryRowContext(r.Context(),
-		stockCTEs+" SELECT count(*) "+productJoins+" "+where, b.args...).Scan(&total); err != nil {
-		httpx.Internal(w, r, err)
-		return
-	}
-
-	// Query 2: one page of them. OFFSET paging is fine at this size and gives
-	// Eneba-style page numbers; keyset paging would be the next step at scale.
 	limit := b.arg(pageSize)
 	offset := b.arg((page - 1) * pageSize)
-	rows, err := h.db.QueryContext(r.Context(),
-		stockCTEs+`
-		SELECT p.slug, g.title, g.cover_hue, p.platform, p.region, p.activation,
-		       b.price_cents, b.original_price_cents, COALESCE(sc.n, 0),
-		       `+relevance+` AS relevance, COALESCE(s.n, 0) AS sales
-		`+productJoins+" "+where+`
-		ORDER BY `+order+`
-		LIMIT `+limit+` OFFSET `+offset, b.args...)
-	if err != nil {
-		httpx.Internal(w, r, err)
-		return
-	}
-	defer rows.Close()
 
+	var total int
 	items := []ProductCard{}
-	for rows.Next() {
-		var c ProductCard
-		var rel float64
-		var sales int
-		if err := rows.Scan(&c.Slug, &c.Title, &c.CoverHue, &c.Platform, &c.Region, &c.Activation,
-			&c.PriceCents, &c.OriginalPriceCents, &c.SellerCount, &rel, &sales); err != nil {
-			httpx.Internal(w, r, err)
-			return
+	// Both queries run in one read-only transaction: the search threshold is
+	// set for exactly this transaction, and count + page read the same
+	// snapshot, so the total always matches the items.
+	err := searchTx(r.Context(), h.db, func(tx *sql.Tx) error {
+		// Query 1: how many products match (for the pager). The last two args
+		// (limit, offset) are not referenced here, so pass only the filter args.
+		filterArgs := b.args[:len(b.args)-2]
+		if err := tx.QueryRowContext(r.Context(),
+			stockCTEs+" SELECT count(*) "+productJoins+" "+where, filterArgs...).Scan(&total); err != nil {
+			return err
 		}
-		c.PlatformLabel = platformLabels[c.Platform]
-		c.RegionLabel = regionLabels[c.Region]
-		items = append(items, c)
-	}
-	if err := rows.Err(); err != nil {
+
+		// Query 2: one page of them. OFFSET paging is fine at this size and
+		// gives Eneba-style page numbers; keyset paging would be the next step at scale.
+		rows, err := tx.QueryContext(r.Context(),
+			stockCTEs+`
+			SELECT p.slug, g.title, g.cover_hue, p.platform, p.region, p.activation,
+			       b.price_cents, b.original_price_cents, COALESCE(sc.n, 0),
+			       `+relevance+` AS relevance, COALESCE(s.n, 0) AS sales
+			`+productJoins+" "+where+`
+			ORDER BY `+order+`
+			LIMIT `+limit+` OFFSET `+offset, b.args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c ProductCard
+			var rel float64
+			var sales int
+			if err := rows.Scan(&c.Slug, &c.Title, &c.CoverHue, &c.Platform, &c.Region, &c.Activation,
+				&c.PriceCents, &c.OriginalPriceCents, &c.SellerCount, &rel, &sales); err != nil {
+				return err
+			}
+			c.PlatformLabel = platformLabels[c.Platform]
+			c.RegionLabel = regionLabels[c.Region]
+			items = append(items, c)
+		}
+		return rows.Err()
+	})
+	if err != nil {
 		httpx.Internal(w, r, err)
 		return
 	}
@@ -396,30 +400,31 @@ func (h *Handler) Suggest(w http.ResponseWriter, r *http.Request) {
 	cond, relevance := searchClause(b, q)
 	b.where = append(b.where, cond)
 
-	rows, err := h.db.QueryContext(r.Context(), stockCTEs+`
-		SELECT p.slug, g.title, g.cover_hue, p.platform, p.region, p.activation,
-		       b.price_cents, b.original_price_cents, COALESCE(sc.n, 0)
-		`+productJoins+" "+b.whereSQL()+`
-		ORDER BY (b.price_cents IS NULL), `+relevance+` DESC, COALESCE(s.n, 0) DESC, p.id
-		LIMIT 6`, b.args...)
-	if err != nil {
-		httpx.Internal(w, r, err)
-		return
-	}
-	defer rows.Close()
 	items := []ProductCard{}
-	for rows.Next() {
-		var c ProductCard
-		if err := rows.Scan(&c.Slug, &c.Title, &c.CoverHue, &c.Platform, &c.Region, &c.Activation,
-			&c.PriceCents, &c.OriginalPriceCents, &c.SellerCount); err != nil {
-			httpx.Internal(w, r, err)
-			return
+	err := searchTx(r.Context(), h.db, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(r.Context(), stockCTEs+`
+			SELECT p.slug, g.title, g.cover_hue, p.platform, p.region, p.activation,
+			       b.price_cents, b.original_price_cents, COALESCE(sc.n, 0)
+			`+productJoins+" "+b.whereSQL()+`
+			ORDER BY (b.price_cents IS NULL), `+relevance+` DESC, COALESCE(s.n, 0) DESC, p.id
+			LIMIT 6`, b.args...)
+		if err != nil {
+			return err
 		}
-		c.PlatformLabel = platformLabels[c.Platform]
-		c.RegionLabel = regionLabels[c.Region]
-		items = append(items, c)
-	}
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var c ProductCard
+			if err := rows.Scan(&c.Slug, &c.Title, &c.CoverHue, &c.Platform, &c.Region, &c.Activation,
+				&c.PriceCents, &c.OriginalPriceCents, &c.SellerCount); err != nil {
+				return err
+			}
+			c.PlatformLabel = platformLabels[c.Platform]
+			c.RegionLabel = regionLabels[c.Region]
+			items = append(items, c)
+		}
+		return rows.Err()
+	})
+	if err != nil {
 		httpx.Internal(w, r, err)
 		return
 	}

@@ -1,10 +1,47 @@
 package catalog
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 )
+
+// similarityThreshold is how close a typo must be for pg_trgm's <% operator
+// to match. The default (0.6) misses common typos like "witchr" ->
+// "The Witcher 3". 0.4 passes our typo test set (catalog_test.go) without
+// matching nonsense.
+const similarityThreshold = "0.4"
+
+// searchTx runs fn inside a short read-only transaction that first sets the
+// similarity threshold with set_config(..., is_local = true), the function
+// form of SET LOCAL.
+//
+// Why a transaction: the threshold is a session setting, and connection
+// poolers (like Neon's PgBouncer in transaction mode) can hand each statement
+// of a session to a different server connection, so a plain SET may be lost or
+// leak to other users. A transaction always stays on one server connection,
+// and SET LOCAL ends with it. Search therefore behaves the same on pooled and
+// direct connections and never changes state for anyone else.
+//
+// REPEATABLE READ also gives every query in fn the same snapshot, so the store's
+// count query and page query cannot disagree if a key is sold in between.
+func searchTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // no-op after a successful Commit
+	if _, err := tx.ExecContext(ctx,
+		`SELECT set_config('pg_trgm.word_similarity_threshold', $1, true)`, similarityThreshold); err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
 // queryBuilder collects positional SQL arguments so WHERE clauses can be built
 // up piece by piece without ever putting user input into the SQL text.
@@ -51,7 +88,7 @@ func escapeLike(s string) string {
 //     (typos, "witchr" -> "The Witcher 3"). The `<%` operator is word
 //     similarity: it compares the query with the best-matching part of the
 //     title, so a short query is not penalised for a long title. Its threshold
-//     is set per database in migration 002.
+//     comes from searchTx, so callers must run the query inside searchTx.
 //   - 1-2 characters: trigrams are too short to be meaningful, so we only match
 //     titles where a word starts with the text ("ze" -> "Zelda").
 //
