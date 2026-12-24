@@ -388,34 +388,57 @@ func (h *Handler) Filters(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, resp)
 }
 
-// Suggest handles GET /api/search/suggest?q=: up to 6 quick matches for the
+// Suggestion is one row in the header search dropdown: one per game.
+type Suggestion struct {
+	ProductCard
+	EditionCount int `json:"edition_count"` // how many platform/region editions the game has
+}
+
+// Suggest handles GET /api/search/suggest?q=: up to 6 matching games for the
 // header search box. It uses the same searchClause as the store list.
+//
+// One row per game, not per product: otherwise a popular game with 7 editions
+// fills the whole dropdown and hides other matches. Each row points to the
+// game's cheapest in-stock edition; the product page lets you switch editions.
 func (h *Handler) Suggest(w http.ResponseWriter, r *http.Request) {
 	q := normalizeQuery(r.URL.Query().Get("q"))
 	if len([]rune(q)) < 2 {
-		httpx.JSON(w, http.StatusOK, map[string]any{"query": q, "items": []ProductCard{}})
+		httpx.JSON(w, http.StatusOK, map[string]any{"query": q, "items": []Suggestion{}})
 		return
 	}
 	b := &queryBuilder{}
 	cond, relevance := searchClause(b, q)
 	b.where = append(b.where, cond)
 
-	items := []ProductCard{}
+	items := []Suggestion{}
 	err := searchTx(r.Context(), h.db, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(r.Context(), stockCTEs+`
-			SELECT p.slug, g.title, g.cover_hue, p.platform, p.region, p.activation,
-			       b.price_cents, b.original_price_cents, COALESCE(sc.n, 0)
+		// Window functions run before DISTINCT ON, so edition_count and
+		// game_sales are per game, while DISTINCT ON keeps each game's cheapest
+		// in-stock edition.
+		rows, err := tx.QueryContext(r.Context(), stockCTEs+`,
+		per_game AS (
+			SELECT DISTINCT ON (g.id)
+			       p.slug, g.title, g.cover_hue, p.platform, p.region, p.activation,
+			       b.price_cents, b.original_price_cents, COALESCE(sc.n, 0) AS sellers,
+			       `+relevance+` AS relevance,
+			       count(*) OVER (PARTITION BY g.id) AS editions,
+			       sum(COALESCE(s.n, 0)) OVER (PARTITION BY g.id) AS game_sales
 			`+productJoins+" "+b.whereSQL()+`
-			ORDER BY (b.price_cents IS NULL), `+relevance+` DESC, COALESCE(s.n, 0) DESC, p.id
-			LIMIT 6`, b.args...)
+			ORDER BY g.id, (b.price_cents IS NULL), b.price_cents, p.id
+		)
+		SELECT slug, title, cover_hue, platform, region, activation,
+		       price_cents, original_price_cents, sellers, editions
+		FROM per_game
+		ORDER BY (price_cents IS NULL), relevance DESC, game_sales DESC, slug
+		LIMIT 6`, b.args...)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var c ProductCard
+			var c Suggestion
 			if err := rows.Scan(&c.Slug, &c.Title, &c.CoverHue, &c.Platform, &c.Region, &c.Activation,
-				&c.PriceCents, &c.OriginalPriceCents, &c.SellerCount); err != nil {
+				&c.PriceCents, &c.OriginalPriceCents, &c.SellerCount, &c.EditionCount); err != nil {
 				return err
 			}
 			c.PlatformLabel = platformLabels[c.Platform]

@@ -86,6 +86,18 @@ func TestSuggestMatchesStoreSearch(t *testing.T) {
 	if len(sug.Items) > 6 {
 		t.Errorf("suggest returned %d items, max is 6", len(sug.Items))
 	}
+	// One row per game: a game with many editions must not fill the dropdown.
+	get(t, h, "/api/search/suggest?q=the", &sug)
+	seen := map[string]bool{}
+	for _, it := range sug.Items {
+		if seen[it.Title] {
+			t.Errorf("%q appears twice in suggestions", it.Title)
+		}
+		seen[it.Title] = true
+	}
+	if len(sug.Items) < 2 {
+		t.Errorf("expected several different games for 'the', got %d", len(sug.Items))
+	}
 	get(t, h, "/api/search/suggest?q=w", &sug)
 	if len(sug.Items) != 0 {
 		t.Errorf("1-character query should return nothing, got %d", len(sug.Items))
