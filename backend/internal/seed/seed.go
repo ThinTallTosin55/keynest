@@ -15,26 +15,67 @@ import (
 	"github.com/lib/pq"
 )
 
-// IfEmpty seeds only when there are no games yet, so restarts are safe.
+// seedLockID is a fixed key for pg_advisory_xact_lock, so only one seeder
+// (startup or reseed) can run at a time, even across server instances.
+const seedLockID = 727275
+
+// IfEmpty seeds only when there are no games yet. It runs on every server
+// start, so a Render restart or redeploy never duplicates or resets data.
+//
+// The emptiness check and the inserts happen in one transaction under an
+// advisory lock. Without the lock, two instances starting together (Render
+// starts the new instance before stopping the old one during a deploy) could
+// both see an empty table and both try to seed.
 func IfEmpty(ctx context.Context, conn *sql.DB) (bool, error) {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, seedLockID); err != nil {
+		return false, err
+	}
 	var n int
-	if err := conn.QueryRowContext(ctx, `SELECT count(*) FROM games`).Scan(&n); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM games`).Scan(&n); err != nil {
 		return false, err
 	}
 	if n > 0 {
-		return false, nil
+		return false, nil // already seeded: do nothing
 	}
-	return true, Run(ctx, conn)
+	if err := insertAll(ctx, tx); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
-// Run inserts all demo data in one transaction: either everything is seeded or nothing is.
-func Run(ctx context.Context, conn *sql.DB) error {
+// Reset deletes ALL data (catalog, keys, orders, users, sessions) and seeds a
+// fresh catalog, in one transaction. Only the reseed command calls it; the
+// server never does.
+func Reset(ctx context.Context, conn *sql.DB) error {
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, seedLockID); err != nil {
+		return err
+	}
+	// RESTART IDENTITY resets ids, so a reseeded database matches a fresh one.
+	if _, err := tx.ExecContext(ctx, `TRUNCATE keys, order_items, orders, offers, products, games,
+		sellers, banners, sessions, users RESTART IDENTITY CASCADE`); err != nil {
+		return err
+	}
+	if err := insertAll(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// insertAll inserts every piece of demo data inside the caller's transaction,
+// so either everything is seeded or nothing is.
+func insertAll(ctx context.Context, tx *sql.Tx) error {
 	// Fixed seed: every fresh database gets identical data, so bugs are reproducible.
 	rng := rand.New(rand.NewPCG(42, 2026))
 
@@ -72,7 +113,7 @@ func Run(ctx context.Context, conn *sql.DB) error {
 	if err := insertSalesHistory(ctx, tx, rng, productIDs, popularity); err != nil {
 		return fmt.Errorf("sales history: %w", err)
 	}
-	return tx.Commit()
+	return nil
 }
 
 func insertSellers(ctx context.Context, tx *sql.Tx) ([]int64, error) {
