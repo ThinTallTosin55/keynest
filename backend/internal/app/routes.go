@@ -8,6 +8,7 @@ import (
 	"github.com/keynest/backend/internal/auth"
 	"github.com/keynest/backend/internal/catalog"
 	"github.com/keynest/backend/internal/checkout"
+	"github.com/keynest/backend/internal/home"
 	"github.com/keynest/backend/internal/httpx"
 )
 
@@ -29,6 +30,12 @@ func Routes(conn *sql.DB) http.Handler {
 	mux.HandleFunc("GET /api/products/{slug}", cat.Detail)
 	mux.HandleFunc("GET /api/filters", cat.Filters)
 	mux.HandleFunc("GET /api/search/suggest", cat.Suggest)
+
+	// Homepage: one endpoint per block, each loaded separately by the frontend.
+	hm := home.New(conn)
+	mux.HandleFunc("GET /api/home/banners", hm.Banners)
+	mux.HandleFunc("GET /api/home/best-sellers", hm.BestSellers)
+	mux.HandleFunc("GET /api/home/deals", hm.Deals)
 
 	au := auth.New(conn)
 	mux.HandleFunc("POST /api/auth/signup", au.SignUp)
