@@ -2,10 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { ApiError } from './api/client'
 import Layout from './components/Layout'
+import RequireAuth from './components/RequireAuth'
 import AuthPage from './pages/AuthPage'
 import CartPage from './pages/CartPage'
+import CheckoutPage from './pages/CheckoutPage'
 import HomePage from './pages/HomePage'
 import NotFoundPage from './pages/NotFoundPage'
+import { OrderPage, OrdersPage } from './pages/OrdersPage'
 import ProductPage from './pages/ProductPage'
 import StorePage from './pages/StorePage'
 
@@ -31,6 +34,10 @@ export default function App() {
             <Route path="store" element={<StorePage />} />
             <Route path="product/:slug" element={<ProductPage />} />
             <Route path="cart" element={<CartPage />} />
+            {/* Checkout and orders need a signed-in user (the API enforces it too). */}
+            <Route path="checkout" element={<RequireAuth><CheckoutPage /></RequireAuth>} />
+            <Route path="orders" element={<RequireAuth><OrdersPage /></RequireAuth>} />
+            <Route path="orders/:id" element={<RequireAuth><OrderPage /></RequireAuth>} />
             <Route path="signin" element={<AuthPage mode="signin" />} />
             <Route path="signup" element={<AuthPage mode="signup" />} />
             <Route path="*" element={<NotFoundPage />} />
