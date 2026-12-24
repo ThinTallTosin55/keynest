@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -42,14 +43,21 @@ func Open(ctx context.Context, databaseURL string) (*sql.DB, error) {
 	return conn, nil
 }
 
+// errBadURL never includes the URL or the parser's message: url.Parse quotes
+// the whole input in its error (password included), and even its inner detail
+// can echo part of the password, e.g. `invalid URL escape "%zz"`. Logs on
+// Render are visible to anyone with dashboard access, so we say only what to check.
+var errBadURL = errors.New("DATABASE_URL is not a valid postgres:// URL (value not shown because it contains the password). " +
+	"Copy it again from Neon; special characters in the password must be percent-encoded")
+
 // cleanURL removes connection parameters lib/pq does not understand.
 // Neon adds channel_binding=require; lib/pq would forward it to the server as an
 // unknown setting and fail. The connection is still TLS (sslmode=require) with
 // SCRAM password auth, so dropping it does not remove encryption or auth.
 func cleanURL(raw string) (string, error) {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "", fmt.Errorf("parse DATABASE_URL: %w", err)
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
+		return "", errBadURL
 	}
 	q := u.Query()
 	q.Del("channel_binding")

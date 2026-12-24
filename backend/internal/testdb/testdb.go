@@ -47,7 +47,8 @@ func New(t *testing.T) *sql.DB {
 
 	u, err := url.Parse(admin)
 	if err != nil {
-		t.Fatalf("parse TEST_DATABASE_URL: %v", err)
+		// Like db.Open: never print the URL or the parser's message (it quotes the password).
+		t.Fatal("TEST_DATABASE_URL is not a valid URL (value not shown)")
 	}
 	u.Path = "/" + name
 	testURL := u.String()
