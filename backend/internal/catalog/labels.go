@@ -42,3 +42,8 @@ var orderBy = map[string]string{
 	"price_desc":   "(b.price_cents IS NULL), b.price_cents DESC, p.id",
 	"newest":       "(b.price_cents IS NULL), g.release_date DESC, p.id",
 }
+
+// PlatformLabel and RegionLabel let other packages (checkout, orders) show
+// the same labels as the catalog without keeping their own copy.
+func PlatformLabel(v string) string { return platformLabels[v] }
+func RegionLabel(v string) string   { return regionLabels[v] }

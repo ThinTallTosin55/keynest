@@ -7,6 +7,7 @@ import (
 
 	"github.com/keynest/backend/internal/auth"
 	"github.com/keynest/backend/internal/catalog"
+	"github.com/keynest/backend/internal/checkout"
 	"github.com/keynest/backend/internal/httpx"
 )
 
@@ -34,6 +35,9 @@ func Routes(conn *sql.DB) http.Handler {
 	mux.HandleFunc("POST /api/auth/signin", au.SignIn)
 	mux.HandleFunc("POST /api/auth/signout", au.SignOut)
 	mux.HandleFunc("GET /api/auth/me", au.RequireUser(au.Me))
+
+	co := checkout.New(conn)
+	mux.HandleFunc("POST /api/cart/validate", co.Validate)
 
 	// Unknown /api routes get a JSON 404 instead of Go's plain-text one.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
