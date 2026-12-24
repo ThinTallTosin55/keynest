@@ -82,6 +82,11 @@ Each test creates its own throwaway database, so tests never touch your data.
 | GET | `/api/products/{slug}` | details, offers (cheapest first), other editions |
 | GET | `/api/filters` | platforms, regions, price range, sort options |
 | GET | `/api/search/suggest?q=` | up to 6 matching games for the header search, one row per game |
+| POST | `/api/auth/signup` | `{email, password}`, sets the session cookie |
+| POST | `/api/auth/signin` | `{email, password}`, sets the session cookie |
+| POST | `/api/auth/signout` | ends the session |
+| GET | `/api/auth/me` | the signed-in user (401 if none) |
+| POST | `/api/cart/validate` | `{items: [{offer_id, quantity}]}` -> current prices, stock and problems |
 
 _More endpoints are added as features land._
 

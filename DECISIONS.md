@@ -196,3 +196,12 @@ themselves. Suggestions wait 200 ms after the last keystroke.
 on the dev machine and may take around a second on Render's small free CPU.
 Only sign-up and sign-in pay it, not normal requests. Tests lower the
 iterations for speed; `TestRealIterations` still runs the production value.
+
+**27. Cart details.** The browser cart keeps only `{offer_id, quantity}` and
+is re-validated by the API on every view, so prices and stock are always
+current. When read back from localStorage, each item is rebuilt with only
+those two fields: our browser test put a fake `price_cents` in storage, and
+since the API rejects unknown fields, the whole cart failed until we
+sanitised it. (It could never change a price; the API ignores client prices.)
+Duplicate offers are merged and lines are sorted by offer id on the server,
+which checkout relies on to lock keys in a fixed order.
