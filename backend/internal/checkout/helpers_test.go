@@ -133,3 +133,9 @@ func items(pairs ...int64) []map[string]int64 {
 	}
 	return out
 }
+
+// remarshal converts a decoded JSON map into a typed struct.
+func remarshal(in any, out any) {
+	b, _ := json.Marshal(in)
+	_ = json.Unmarshal(b, out)
+}

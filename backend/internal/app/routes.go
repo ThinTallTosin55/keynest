@@ -38,6 +38,11 @@ func Routes(conn *sql.DB) http.Handler {
 
 	co := checkout.New(conn)
 	mux.HandleFunc("POST /api/cart/validate", co.Validate)
+	// Checkout and order history require a signed-in user.
+	mux.HandleFunc("POST /api/orders", au.RequireUser(co.CreateOrder))
+	mux.HandleFunc("POST /api/orders/{id}/pay", au.RequireUser(co.Pay))
+	mux.HandleFunc("GET /api/orders", au.RequireUser(co.List))
+	mux.HandleFunc("GET /api/orders/{id}", au.RequireUser(co.Get))
 
 	// Unknown /api routes get a JSON 404 instead of Go's plain-text one.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
