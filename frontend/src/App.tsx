@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { ApiError } from './api/client'
 import Layout from './components/Layout'
 import AuthPage from './pages/AuthPage'
+import CartPage from './pages/CartPage'
 import HomePage from './pages/HomePage'
 import NotFoundPage from './pages/NotFoundPage'
 import ProductPage from './pages/ProductPage'
@@ -29,6 +30,7 @@ export default function App() {
             <Route index element={<HomePage />} />
             <Route path="store" element={<StorePage />} />
             <Route path="product/:slug" element={<ProductPage />} />
+            <Route path="cart" element={<CartPage />} />
             <Route path="signin" element={<AuthPage mode="signin" />} />
             <Route path="signup" element={<AuthPage mode="signup" />} />
             <Route path="*" element={<NotFoundPage />} />

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { getProduct } from '../api/catalog'
+import AddToCartButton from '../components/AddToCartButton'
 import Cover from '../components/Cover'
 import { EmptyState, ErrorState, Spinner } from '../components/States'
 import { discountPercent, formatPrice } from '../lib/format'
@@ -91,6 +92,9 @@ export default function ProductPage() {
                   Best price from <strong>{best.seller_name}</strong> · {p.seller_count}{' '}
                   {p.seller_count === 1 ? 'seller' : 'sellers'} in stock
                 </p>
+                <div className="buy-actions">
+                  <AddToCartButton offerId={best.id} stock={best.stock} big />
+                </div>
               </>
             ) : (
               <p className="sold-out">Sold out at every seller</p>
@@ -116,6 +120,9 @@ export default function ProductPage() {
                 <div className="offer-price">
                   {d > 0 && <span className="badge-discount inline">-{d}%</span>}
                   <span className="price">{formatPrice(o.price_cents)}</span>
+                </div>
+                <div className="offer-action">
+                  <AddToCartButton offerId={o.id} stock={o.stock} />
                 </div>
               </li>
             )

@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useCartCount } from '../lib/cart'
 import { useAuth, useAuthActions } from '../lib/useAuth'
 import Logo from './Logo'
 import SearchBox from './SearchBox'
@@ -8,6 +9,7 @@ export default function Layout() {
   const { user, isLoading } = useAuth()
   const { signOut } = useAuthActions()
   const navigate = useNavigate()
+  const cartCount = useCartCount()
 
   return (
     <>
@@ -22,6 +24,15 @@ export default function Layout() {
           <nav className="header-nav" aria-label="Main">
             <NavLink to="/store">Store</NavLink>
             {user && <NavLink to="/orders">Orders</NavLink>}
+            <NavLink to="/cart" className="cart-link" aria-label={`Cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="10" cy="20.5" r="1.3" fill="currentColor" />
+                <circle cx="17" cy="20.5" r="1.3" fill="currentColor" />
+              </svg>
+              Cart
+              {cartCount > 0 && <span className="cart-count">{cartCount}</span>}
+            </NavLink>
             {!isLoading &&
               (user ? (
                 <button
