@@ -263,3 +263,40 @@ helper got the same fix.
 **33. Production API address.** Render named the service
 `keynest-api-gp7a.onrender.com` (the plain name was taken), so `vercel.json`
 forwards `/api/*` there.
+
+**34. One shared rule for "free key".** The condition "available, or reserved
+with an expired reservation" had been copied into five queries (store price,
+product page stock, cart, checkout's key picker and now the homepage). It now
+lives in one constant, `stock.FreeKey`, so those places cannot drift apart.
+The full test suite passed unchanged after the refactor.
+
+**35. Homepage blocks.**
+- Three endpoints (`/api/home/banners`, `/best-sellers`, `/deals`), each
+  with its own SQL query. The frontend loads each one separately, with its own
+  skeleton and retry. A browser test forced the deals endpoint to fail: the banner and
+  best sellers still rendered, and deals showed its own error.
+- Best sellers: units sold in paid orders over the last 90 days (long enough
+  to keep the seeded 60-day history in range), one edition per game, in stock
+  only.
+- Deals: biggest discount, one per game, counted only when the discounted
+  offer is also the product's cheapest in-stock offer. Otherwise a deal card
+  could show a price the product page does not lead with; a test checks every
+  deal against its product page.
+- Rows scroll sideways (one row per block, like Eneba) instead of wrapping,
+  so 8 cards never leave a ragged half row.
+- The banner rotates every 7 seconds, pauses on hover or keyboard focus, and
+  does not rotate at all for people who ask their system for reduced motion.
+  Banner links come from the database, so only paths on our own site are
+  followed.
+
+**36. Compact mobile header.** On phones the logo and nav share one row
+and search goes full width below. Cart and sign-out show as icons there, with
+`aria-label`s so screen readers still hear "Cart, 1 item" and "Sign out". A
+browser test checks the header stays on one row signed in and signed out,
+with no sideways scrolling at 390 px.
+
+**37. Live testing limits.** On the public site the agent tested store,
+search, filters, product page, cart and the guest redirect itself. It does
+not type passwords or card numbers into a production site, even test ones,
+so sign-up and both test payments on the live site are done by hand. The same
+flows run automatically against a local build in the browser tests.
