@@ -298,5 +298,24 @@ with no sideways scrolling at 390 px.
 **37. Live testing limits.** On the public site the agent tested store,
 search, filters, product page, cart and the guest redirect itself. It does
 not type passwords or card numbers into a production site, even test ones,
-so sign-up and both test payments on the live site are done by hand. The same
-flows run automatically against a local build in the browser tests.
+so sign-up and both test payments on the live site were done by hand (a
+decline, then a successful payment). The agent then checked the result in the
+same tab: the requests ran in the expected order (reserve, pay and decline,
+reserve again, pay), order history shows one Declined order without a key and
+one Paid order with its key, and the deployed code sends only `{outcome}` to
+`/pay`. The same flows run automatically against a local build in the browser
+tests.
+
+**38. Missing script files return 404, not the app's HTML.** The SPA
+fallback in `vercel.json` sent every unknown path to `index.html`, including
+`/assets/*`. A tab opened before a deploy asks for its old, now-deleted
+script file and got HTML with status 200, which fails in a confusing way. The
+fallback now skips `/assets/`, so a missing file is an honest 404. Found while
+checking the live site from a tab that was open across a deploy.
+
+**39. Deploy order.** Vercel and Render redeploy separately, and Vercel is
+usually faster, so for a minute or two a new frontend can call endpoints the
+old API does not have yet. This happened once on the live site: each homepage
+block showed its own "Try again" box and a reload fixed it. Accepted for a
+demo; a real setup would deploy the API first, or keep new endpoints
+backwards compatible.
