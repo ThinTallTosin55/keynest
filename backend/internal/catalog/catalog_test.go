@@ -177,3 +177,33 @@ func TestProductDetailOffersCheapestFirst(t *testing.T) {
 		t.Errorf("missing product: status %d, want 404", code)
 	}
 }
+
+// Search must not depend on, or change, connection-level state. With a pool of
+// one connection, every request reuses the same server session, so a leaked
+// setting would show up here.
+func TestSearchLeavesNoConnectionState(t *testing.T) {
+	conn := testdb.New(t)
+	conn.SetMaxOpenConns(1)
+	h := app.Routes(conn)
+
+	threshold := func() string {
+		var v string
+		// The setting only exists once pg_trgm is loaded; similarity() loads it.
+		if err := conn.QueryRow(`SELECT similarity('a','a')::text, current_setting('pg_trgm.word_similarity_threshold')`).Scan(new(string), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if got := threshold(); got != "0.6" {
+		t.Fatalf("test db should start at the pg_trgm default 0.6, got %s", got)
+	}
+
+	var res list
+	get(t, h, "/api/products?q=witchr", &res)
+	if len(res.Items) == 0 {
+		t.Fatal("typo search found nothing while the session default is 0.6")
+	}
+	if got := threshold(); got != "0.6" {
+		t.Errorf("search leaked its threshold into the session: %s", got)
+	}
+}
