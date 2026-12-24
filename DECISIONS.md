@@ -174,3 +174,25 @@ dropping the first one.
 (an outdated suggestion request is aborted when the text changes), and
 retries only for network errors and 5xx, never for 4xx, which will not fix
 themselves. Suggestions wait 200 ms after the last keystroke.
+
+**25. Auth hardening, kept small.**
+- Unknown email and wrong password return the same 401 message, and an
+  unknown email is checked against a dummy hash so both take the same time.
+  Neither the message nor the timing reveals which emails have accounts.
+- After 5 failed sign-ins an email is blocked for 15 minutes. Keyed by email,
+  not IP, because the client IP behind Vercel and Render comes from a header a
+  caller can fake. In memory, which suits one Render instance; several
+  instances would need Postgres or Redis. Trade-off: someone can lock a known
+  email out for 15 minutes.
+- Every write must be `application/json` (415 otherwise). This is CSRF
+  defence on top of SameSite=Lax: an HTML form on another site cannot send
+  JSON, and a script would need a CORS preflight we never approve.
+- `?next=` after sign-in only accepts paths on our own site, so it cannot be
+  used as an open redirect.
+- Sign-out also clears cached orders in the browser, so the next person on a
+  shared computer never sees them.
+
+**26. PBKDF2 cost on Render.** One 600,000-iteration hash takes about 135 ms
+on the dev machine and may take around a second on Render's small free CPU.
+Only sign-up and sign-in pay it, not normal requests. Tests lower the
+iterations for speed; `TestRealIterations` still runs the production value.
