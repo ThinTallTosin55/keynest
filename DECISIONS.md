@@ -250,3 +250,16 @@ second render must not skip the cart and price checks.
   body differs. Stripe-style APIs compare a hash of the body and return 422;
   we left that out.
 - Expired `pending` orders keep their row; only reads report them as expired.
+
+**32. Never log the database URL.** Go's `url.Parse` quotes the whole input
+in its error, so a malformed `DATABASE_URL` printed the Neon password into
+Render's logs. Even the parser's inner detail can echo part of the password
+(`invalid URL escape "%zz"`). `db.Open` now returns a fixed message that says
+what to check and never includes the URL or the parser's text;
+`TestBadURLDoesNotLeakSecrets` covers five malformed URLs. Connection
+failures still name the host and port, which are not secret. The test
+helper got the same fix.
+
+**33. Production API address.** Render named the service
+`keynest-api-gp7a.onrender.com` (the plain name was taken), so `vercel.json`
+forwards `/api/*` there.

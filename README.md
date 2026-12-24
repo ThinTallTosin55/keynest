@@ -8,7 +8,7 @@ search, product pages with offers from several sellers, checkout that delivers a
 key and sign-in.
 
 - **Live app:** _coming soon_
-- **API:** _coming soon_
+- **API:** https://keynest-api-gp7a.onrender.com/api/health (free tier: the first request after a quiet spell can take up to a minute)
 - **Decisions and trade-offs:** [DECISIONS.md](DECISIONS.md)
 
 ## Stack
