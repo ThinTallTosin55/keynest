@@ -1,0 +1,15 @@
+# Render Blueprint for the KeyNest API.
+# DATABASE_URL is entered in the Render dashboard (sync: false), never committed.
+services:
+  - type: web
+    name: keynest-api
+    runtime: go
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    buildCommand: go build -o bin/server ./cmd/server
+    startCommand: ./bin/server
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
