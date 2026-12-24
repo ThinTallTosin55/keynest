@@ -56,12 +56,22 @@ word-similarity operator matches (typos). Queries under 3 characters use a
 word-prefix match because trigrams are meaningless that short. One function
 (`catalog.searchClause`) powers both the store and the header suggestions.
 
-**7a. Similarity threshold 0.4, set on the database.** The pg_trgm default
+**7a. Similarity threshold 0.4, set per transaction.** The pg_trgm default
 (0.6) missed "witchr" -> "The Witcher 3". 0.4 passes our typo test set without
-matching nonsense. Set with `ALTER DATABASE` (migration 002) rather than per
-session, so it also works behind Neon's connection pooler. The server
-therefore migrates on one connection pool and serves on a fresh one, because
-the setting only applies to new connections.
+matching nonsense. Every search runs in a short read-only transaction that
+first calls `set_config('pg_trgm.word_similarity_threshold', '0.4', true)`
+(the function form of `SET LOCAL`). A transaction always stays on one server
+connection, even behind Neon's pooler, and the setting ends with it, so search
+works on pooled and direct connections and never leaks state to other
+requests. `TestSearchLeavesNoConnectionState` proves both.
+Bonus: the store's count and page queries share one REPEATABLE READ snapshot,
+so the total always matches the items.
+Trade-off: three extra tiny round trips (BEGIN, set_config, COMMIT) per search.
+Rejected alternatives: a plain session `SET` (unreliable behind a pooler);
+`ALTER DATABASE ... SET` (works, but only for connections opened after the
+migration, which forced an awkward "migrate then reconnect" startup);
+`word_similarity(q, title) >= 0.4` with no setting at all (simplest, but the
+GIN index can no longer be used).
 
 **8. Homepage: one Go service, one module and endpoint per block.** Render
 free services sleep separately, so three services would mean three cold
@@ -93,14 +103,27 @@ switched to options that are also simpler to explain:
 Result: the backend has exactly one third-party dependency.
 Trade-off: pgx is faster and better maintained than lib/pq. At our scale it
 makes no difference.
+In production I would use pgx (actively maintained, faster, native Postgres
+types) and argon2id (memory-hard, so GPU cracking costs far more than with
+PBKDF2), or bcrypt as the widely supported fallback. The current choice is
+still safe: lib/pq uses parameterised queries and TLS like pgx does, and
+PBKDF2-SHA256 at 600,000 iterations with a per-user random salt meets OWASP's
+current guidance and is FIPS-approved.
 
 **14. Strip `channel_binding` from the database URL.** Neon adds
 `channel_binding=require`, which lib/pq does not understand. The connection
 is still TLS (`sslmode=require`) with SCRAM password auth.
 
-**15. Seed automatically when the catalog is empty.** Render's free tier has
-no shell to run a seed command. The seed uses a fixed random seed, so every
-fresh database gets identical data and bugs are reproducible.
+**15. Seed automatically only when the database is empty.** Render's free
+tier has no shell to run a seed command, so the server seeds on start if
+`games` is empty. The emptiness check and the inserts run in one transaction
+under an advisory lock, so a restart or redeploy (when Render briefly runs two
+instances) can never seed twice or reset data. `TestIfEmptyNeverReseeds`
+starts five seeders at once on a seeded database and checks nothing changed.
+To reseed on purpose, run `go run ./cmd/reseed -yes`: it wipes everything
+(users and orders included) and reseeds in one transaction. Without `-yes` it
+only says what it would do. The seed uses a fixed random seed, so every fresh
+database gets identical data and bugs are reproducible.
 
 **16. Best sellers come from real paid orders.** The seed creates 120 past
 orders from a locked "sales history" account (its password hash can never
@@ -119,3 +142,12 @@ internship. Not affiliated with Eneba."
 
 **20. Timeline.** Build finished by Tue 22 Dec evening; the remaining days are
 for review, testing and polish before the 27 Dec deadline.
+
+**21. Use Neon's direct connection string, not the pooled one.** Our API is
+one long-running server with its own pool of at most 10 connections, which is
+the case direct connections are made for. Neon's pooler (PgBouncer in
+transaction mode) is meant for many short-lived clients such as serverless
+functions. It also adds caveats: no session-level `SET`, no session advisory
+locks, no `LISTEN`. Our code avoids all of those (search uses `SET LOCAL`,
+migrations and seeding use transaction-level advisory locks), so the pooled
+string also works, but direct has the fewest moving parts.

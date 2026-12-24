@@ -39,6 +39,17 @@ npm install
 npm run dev            # http://localhost:5173
 ```
 
+### Reseed on purpose
+
+The server seeds only when the database is empty, so restarts never touch
+your data. To wipe everything (users and orders included) and start fresh:
+
+```bash
+cd backend
+DATABASE_URL=... go run ./cmd/reseed        # dry run: says what it would do
+DATABASE_URL=... go run ./cmd/reseed -yes   # really does it
+```
+
 ### Tests
 
 ```bash
@@ -47,6 +58,20 @@ TEST_DATABASE_URL=postgres://postgres@localhost:5432/postgres?sslmode=disable go
 ```
 
 Each test creates its own throwaway database, so tests never touch your data.
+
+## Deploying
+
+1. **Neon:** create a project and copy the **direct** connection string (the
+   host without `-pooler`). Our API is one long-running server with a small
+   connection pool, which is what direct connections are for. The pooled string
+   also works (search sets its options per transaction, and migrations and
+   seeding only use transaction-level locks), but direct has fewer moving
+   parts. See decision 21 in [DECISIONS.md](DECISIONS.md).
+2. **Render:** New, then Blueprint, pick this repo (it reads `render.yaml`) and
+   paste the Neon string into `DATABASE_URL`. The first start migrates and
+   seeds the database.
+3. **Vercel:** import this repo with Root Directory `frontend`. `vercel.json`
+   forwards `/api/*` to the Render URL, so the browser sees one origin.
 
 ## API
 
