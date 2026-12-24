@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -75,7 +76,24 @@ func (s *statusRecorder) WriteHeader(code int) {
 	s.ResponseWriter.WriteHeader(code)
 }
 
-// Middleware wraps a handler with panic recovery and one-line request logging.
+// jsonIfWrite reports whether a request is either read-only or sends JSON.
+//
+// CSRF defence in depth (the main one is the SameSite=Lax cookie): a malicious
+// page can make the browser submit an HTML form to our API with the user's
+// cookie, but a form can only send form or text content types. Sending
+// application/json cross-site requires a CORS preflight, which we never
+// approve. So requiring JSON on every write blocks forged form posts.
+func jsonIfWrite(r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	ct := r.Header.Get("Content-Type")
+	return ct == "application/json" || strings.HasPrefix(ct, "application/json;")
+}
+
+// Middleware wraps a handler with panic recovery, one-line request logging
+// and the JSON-only rule for writes.
 func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -88,6 +106,10 @@ func Middleware(next http.Handler) http.Handler {
 			log.Printf("%s %s %d %s", r.Method, r.URL.RequestURI(), rec.status, time.Since(start).Round(time.Millisecond))
 		}()
 		rec.Header().Set("X-Content-Type-Options", "nosniff")
+		if !jsonIfWrite(r) {
+			Fail(rec, http.StatusUnsupportedMediaType, "json_required", "Requests that change data must send JSON.")
+			return
+		}
 		next.ServeHTTP(rec, r)
 	})
 }
