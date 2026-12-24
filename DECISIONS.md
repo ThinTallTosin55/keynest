@@ -205,3 +205,48 @@ since the API rejects unknown fields, the whole cart failed until we
 sanitised it. (It could never change a price; the API ignores client prices.)
 Duplicate offers are merged and lines are sorted by offer id on the server,
 which checkout relies on to lock keys in a fixed order.
+
+**28. Checkout flow.**
+- Opening checkout reserves the keys and shows a 10-minute countdown, so the
+  reservation in decision 3 is visible to the buyer, as on real key shops.
+- The order's `expires_at` and each key's `reserved_until` both come from
+  the database's `now()`. One clock, so app-server clock drift cannot open a
+  gap between "expired" for the order and "expired" for its keys.
+- Cart lines are processed in offer-id order, so two buyers whose carts share
+  offers always lock keys in the same order and cannot deadlock
+  (`TestOverlappingCartsDoNotDeadlock`).
+- `/pay` locks the order row first, so two payments for one order run one at
+  a time. It marks keys sold only if they are still reserved for this order's
+  items and not expired; if any were reclaimed, the counts differ and the
+  payment is refused (`reservation_lost`).
+- A decline returns 402 and frees the keys at once. Someone else's order
+  returns 404, not 403, so the API does not confirm it exists.
+- A pending order past its expiry is shown as "expired" when read, because
+  with lazy reclaiming nothing updates the row until someone pays.
+- The browser sends `expected_total_cents`; if prices changed, checkout
+  refuses (409 `price_changed`) instead of charging a different amount.
+
+**29. The concurrency test is proven to catch the bug.** We temporarily
+removed `FOR UPDATE SKIP LOCKED`: in three runs, 2 to 4 of the 20 buyers
+"won" the single key and the test failed every time. With the lock back,
+exactly 1 wins in every round. The checkout tests also pass under Go's race
+detector (`go test -race`).
+
+**30. After a refresh, the reservation drives the checkout page.** Our
+browser test found that refreshing checkout showed "items sold out": the
+cart check counted the buyer's own reserved key as taken. Now, if this tab
+already holds a confirmed reservation for the cart, the page replays it (same
+idempotency key, same order) instead of waiting for the cart check, and the
+summary shows the server's reserved snapshot. "Confirmed" is recorded only
+after the server answers, because React renders twice in development and the
+second render must not skip the cart and price checks.
+
+**31. Known limits, accepted for this scope.**
+- Under heavy contention, a buyer can be told "sold out" while the last key is
+  briefly locked by another buyer whose checkout then fails. SKIP LOCKED
+  trades this rare false "sold out" for never making buyers wait on each
+  other. A retry or a waitlist would fix it.
+- A replayed idempotency key returns the original order even if the request
+  body differs. Stripe-style APIs compare a hash of the body and return 422;
+  we left that out.
+- Expired `pending` orders keep their row; only reads report them as expired.
